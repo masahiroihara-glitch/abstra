@@ -342,7 +342,7 @@ The application is provided "as is", without warranty of any kind, express or im
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 /*! Abstra © 2026 A-Mashiro. All rights reserved. Unauthorized use prohibited. */
-const APP_VERSION='v15.9';
+const APP_VERSION='v16.0';
 const MAX=5, MIN=2;
 const photos=[]; // {src:canvas, color:{r,g,b}, blend, opacity, tinted:canvas}
 let facing='environment', stream=null;
@@ -1195,24 +1195,6 @@ function applyEffect(){
     }
     octx.putImageData(img,0,0);
   }
-  else if(effect==='cyanotype'){
-    // Cyanotype：青写真。濃紺〜淡青の単色に置き換え、紙の斑を加える
-    const nn=w*h;
-    const img=octx.getImageData(0,0,w,h), d=img.data;
-    const deep=[8,44,92], pale=[214,231,240];
-    const gm=0.75+Math.random()*0.25;
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-      const j=(y*w+x)*4;
-      let t=(0.299*d[j]+0.587*d[j+1]+0.114*d[j+2])/255;
-      t=Math.pow(t,gm);
-      const mot=(vnoise(x/90,y/90)-0.5)*0.12+(fxHash(x,y)-0.5)*0.05;   // 紙の斑・粒子
-      t=Math.max(0,Math.min(1,t+mot));
-      d[j]  =deep[0]+(pale[0]-deep[0])*t;
-      d[j+1]=deep[1]+(pale[1]-deep[1])*t;
-      d[j+2]=deep[2]+(pale[2]-deep[2])*t;
-    }
-    octx.putImageData(img,0,0);
-  }
   else if(effect==='liquify'){
     // Liquify Flow：ノイズ場に沿って画像を流し、溶けるように歪ませる
     const f=Math.min(w,h);
@@ -1346,7 +1328,7 @@ document.addEventListener('click',(e)=>{
   if(retakeArmed && !e.target.closest('#backBtn')) disarmRetake();
 });
 
-const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','cyanotype','liquify','topographic','longexposure'];
+const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','liquify','topographic','longexposure'];
 let fxSeed=(Math.random()*4294967296)>>>0;   // エフェクトの乱数シード（合成ごとに固定）
 function randomizeStyle(){
   effect=FX_LIST[(Math.random()*FX_LIST.length)|0];
@@ -1389,7 +1371,7 @@ const EFFECT_LABELS={normal:'Normal',noise:'Noise','8bit':'8bit','16bit':'16bit'
   copier:'Copier',silkscreen:'Silkscreen',
   risograph:'Risograph',dither:'Dither',pixelsort:'Pixel Sort',
   roughpencil:'Rough Pencil',spraypaint:'Lacquer Spray',neon:'Neon',
-  halftone:'Halftone',cyanotype:'Cyanotype',liquify:'Liquify',
+  halftone:'Halftone',liquify:'Liquify',
   topographic:'Topographic',longexposure:'Long Exposure'};
 const BLEND_LABELS=Object.fromEntries(BLENDS); // 値→表示名
 function blendReadout(){
