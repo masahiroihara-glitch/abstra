@@ -342,7 +342,7 @@ The application is provided "as is", without warranty of any kind, express or im
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 /*! Abstra © 2026 A-Mashiro. All rights reserved. Unauthorized use prohibited. */
-const APP_VERSION='v15.6';
+const APP_VERSION='v15.9';
 const MAX=5, MIN=2;
 const photos=[]; // {src:canvas, color:{r,g,b}, blend, opacity, tinted:canvas}
 let facing='environment', stream=null;
@@ -1164,6 +1164,115 @@ function applyEffect(){
     }
     octx.putImageData(img,0,0);
   }
+  else if(effect==='halftone'){
+    // Halftone：角度付きの網点（新聞・シルクスクリーン的）。CMY風に3版を角度違いで重ねる
+    const nn=w*h, f=Math.min(w,h);
+    const img=octx.getImageData(0,0,w,h), d=img.data;
+    const src=new Uint8ClampedArray(d);
+    const cell=Math.max(3, f*(0.006+Math.random()*0.008));       // 網点の間隔
+    const paper=[250,248,243];
+    const angs=[Math.PI/12, Math.PI*0.25+Math.random()*0.2, Math.PI*0.45];  // 3版の角度
+    const inks=[[20,150,200],[220,60,120],[245,200,40]];          // C/M/Y風
+    for(let i=0;i<nn;i++){ const j=i*4; d[j]=paper[0]; d[j+1]=paper[1]; d[j+2]=paper[2]; }
+    for(let p=0;p<3;p++){
+      const ca=Math.cos(angs[p]), sa=Math.sin(angs[p]), ink=inks[p];
+      for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+        const u=x*ca+y*sa, v=-x*sa+y*ca;
+        const cu=Math.round(u/cell)*cell, cv=Math.round(v/cell)*cell;
+        const sx=Math.round(cu*ca - cv*sa), sy=Math.round(cu*sa + cv*ca);
+        if(sx<0||sy<0||sx>=w||sy>=h) continue;
+        const k=(sy*w+sx)*4;
+        const dens=1-(0.299*src[k]+0.587*src[k+1]+0.114*src[k+2])/255;
+        const r=cell*0.62*Math.sqrt(Math.max(0,dens));            // 濃さ→点の半径
+        const du=u-cu, dv=v-cv;
+        if(du*du+dv*dv <= r*r){
+          const j=(y*w+x)*4, a=0.82;
+          d[j]  =d[j]  *(1-a)+ink[0]*a;
+          d[j+1]=d[j+1]*(1-a)+ink[1]*a;
+          d[j+2]=d[j+2]*(1-a)+ink[2]*a;
+        }
+      }
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='cyanotype'){
+    // Cyanotype：青写真。濃紺〜淡青の単色に置き換え、紙の斑を加える
+    const nn=w*h;
+    const img=octx.getImageData(0,0,w,h), d=img.data;
+    const deep=[8,44,92], pale=[214,231,240];
+    const gm=0.75+Math.random()*0.25;
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const j=(y*w+x)*4;
+      let t=(0.299*d[j]+0.587*d[j+1]+0.114*d[j+2])/255;
+      t=Math.pow(t,gm);
+      const mot=(vnoise(x/90,y/90)-0.5)*0.12+(fxHash(x,y)-0.5)*0.05;   // 紙の斑・粒子
+      t=Math.max(0,Math.min(1,t+mot));
+      d[j]  =deep[0]+(pale[0]-deep[0])*t;
+      d[j+1]=deep[1]+(pale[1]-deep[1])*t;
+      d[j+2]=deep[2]+(pale[2]-deep[2])*t;
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='liquify'){
+    // Liquify Flow：ノイズ場に沿って画像を流し、溶けるように歪ませる
+    const f=Math.min(w,h);
+    const img=octx.getImageData(0,0,w,h), d=img.data, src=new Uint8ClampedArray(d);
+    const sc=f*(0.16+Math.random()*0.14), amp=f*(0.035+Math.random()*0.045);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const j=(y*w+x)*4;
+      const a=vnoise(x/sc,y/sc)*12.566;
+      const m=vnoise(x/(sc*0.5)+9, y/(sc*0.5)+9)*amp;
+      const sx=Math.round(x+Math.cos(a)*m), sy=Math.round(y+Math.sin(a)*m);
+      const k=(Math.min(h-1,Math.max(0,sy))*w+Math.min(w-1,Math.max(0,sx)))*4;
+      d[j]=src[k]; d[j+1]=src[k+1]; d[j+2]=src[k+2];
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='topographic'){
+    // Topographic：明暗を高度と見なして等高線を引く地形図
+    const nn=w*h, f=Math.min(w,h);
+    const img=octx.getImageData(0,0,w,h), d=img.data;
+    const L=new Float32Array(nn);
+    for(let i=0;i<nn;i++){ const j=i*4; L[i]=(0.299*d[j]+0.587*d[j+1]+0.114*d[j+2])/255; }
+    const R=Math.max(2,Math.round(f/110));
+    const Ls=boxBlur1(boxBlur1(L,w,h,R),w,h,R);
+    const steps=12+(Math.random()*10|0), paper=[247,244,236], ink=[30,40,50];
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const i=y*w+x, j=i*4;
+      const v=Ls[i]*steps, fr=v-Math.floor(v), dist=Math.min(fr,1-fr);
+      const gx=Ls[Math.min(nn-1,i+1)]-Ls[Math.max(0,i-1)], gy=Ls[Math.min(nn-1,i+w)]-Ls[Math.max(0,i-w)];
+      const grad=Math.max(1e-4, Math.hypot(gx,gy)*steps);
+      const on=(dist/grad < 0.55) ? 1 : 0;
+      const band=0.06+0.10*Math.floor(v)/steps;      // 高度で薄く色分け
+      const t=on?1:band;
+      d[j]  =paper[0]*(1-t)+ink[0]*t;
+      d[j+1]=paper[1]*(1-t)+ink[1]*t;
+      d[j+2]=paper[2]*(1-t)+ink[2]*t;
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='longexposure'){
+    // Long Exposure：明るい部分が方向に尾を引く光の残像
+    const f=Math.min(w,h);
+    const img=octx.getImageData(0,0,w,h), d=img.data, src=new Uint8ClampedArray(d);
+    const len=Math.max(8, Math.round(f*(0.06+Math.random()*0.10)));
+    const vert=Math.random()<0.7;                    // 縦(70%)/横(30%)
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      let r=0,g2=0,b=0,n=0;
+      for(let t=0;t<len;t++){
+        const sx=vert?x:(x-t), sy=vert?(y-t):y;
+        if(sx<0||sy<0) break;
+        const k=(sy*w+sx)*4, wgt=1-t/len;
+        r+=src[k]*wgt; g2+=src[k+1]*wgt; b+=src[k+2]*wgt; n+=wgt;
+      }
+      if(!n) n=1;
+      const j=(y*w+x)*4;
+      d[j]  =Math.min(255, Math.max(src[j],   r/n*1.05));
+      d[j+1]=Math.min(255, Math.max(src[j+1], g2/n*1.05));
+      d[j+2]=Math.min(255, Math.max(src[j+2], b/n*1.05));
+    }
+    octx.putImageData(img,0,0);
+  }
   const cap=octx.getImageData(0,0,w,h), cd=cap.data;
   for(let i=0;i<cd.length;i+=4){
     if(cd[i]>245) cd[i]=245;
@@ -1237,7 +1346,7 @@ document.addEventListener('click',(e)=>{
   if(retakeArmed && !e.target.closest('#backBtn')) disarmRetake();
 });
 
-const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon'];
+const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','cyanotype','liquify','topographic','longexposure'];
 let fxSeed=(Math.random()*4294967296)>>>0;   // エフェクトの乱数シード（合成ごとに固定）
 function randomizeStyle(){
   effect=FX_LIST[(Math.random()*FX_LIST.length)|0];
@@ -1279,7 +1388,9 @@ const EFFECT_LABELS={normal:'Normal',noise:'Noise','8bit':'8bit','16bit':'16bit'
   invert:'Invert',rgbshift:'RGB Shift',
   copier:'Copier',silkscreen:'Silkscreen',
   risograph:'Risograph',dither:'Dither',pixelsort:'Pixel Sort',
-  roughpencil:'Rough Pencil',spraypaint:'Lacquer Spray',neon:'Neon'};
+  roughpencil:'Rough Pencil',spraypaint:'Lacquer Spray',neon:'Neon',
+  halftone:'Halftone',cyanotype:'Cyanotype',liquify:'Liquify',
+  topographic:'Topographic',longexposure:'Long Exposure'};
 const BLEND_LABELS=Object.fromEntries(BLENDS); // 値→表示名
 function blendReadout(){
   if(!photos.length) return '—';
