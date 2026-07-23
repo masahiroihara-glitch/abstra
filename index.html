@@ -342,7 +342,7 @@ The application is provided "as is", without warranty of any kind, express or im
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 /*! Abstra © 2026 A-Mashiro. All rights reserved. Unauthorized use prohibited. */
-const APP_VERSION='v16.4';
+const APP_VERSION='v16.5';
 const MAX=5, MIN=2;
 const photos=[]; // {src:canvas, color:{r,g,b}, blend, opacity, tinted:canvas}
 let facing='environment', stream=null;
@@ -1312,25 +1312,6 @@ function applyEffect(){
     }
     octx.putImageData(img,0,0);
   }
-  else if(effect==='columnsort'){
-    // Column Sort：列ごとに明度で並べ替える縦のピクセルソート
-    const img=octx.getImageData(0,0,w,h), d=img.data;
-    for(let x=0;x<w;x++){
-      let y=0;
-      while(y<h){
-        const segLen=Math.max(4, Math.round(h*(0.05+fxHash(x,y)*0.25)));
-        const end=Math.min(h,y+segLen);
-        const arr=[];
-        for(let yy=y;yy<end;yy++){ const k=(yy*w+x)*4;
-          arr.push([0.299*d[k]+0.587*d[k+1]+0.114*d[k+2], d[k], d[k+1], d[k+2]]); }
-        arr.sort((p,q)=>p[0]-q[0]);
-        for(let i=0;i<arr.length;i++){ const k=((y+i)*w+x)*4;
-          d[k]=arr[i][1]; d[k+1]=arr[i][2]; d[k+2]=arr[i][3]; }
-        y=end;
-      }
-    }
-    octx.putImageData(img,0,0);
-  }
   else if(effect==='duohalftone'){
     // Duotone Halftone：画像から2色をランダムに採り、網点で刷る
     const nn=w*h, f=Math.min(w,h);
@@ -1481,7 +1462,7 @@ document.addEventListener('click',(e)=>{
   if(retakeArmed && !e.target.closest('#backBtn')) disarmRetake();
 });
 
-const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','longexposure','datamosh','inkwash','prism','warpgrid','sandflow','meltdrip','columnsort','duohalftone','doubleexp','enamel'];
+const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','longexposure','datamosh','inkwash','prism','warpgrid','sandflow','meltdrip','duohalftone','doubleexp','enamel'];
 let fxSeed=(Math.random()*4294967296)>>>0;   // エフェクトの乱数シード（合成ごとに固定）
 function randomizeStyle(){
   effect=FX_LIST[(Math.random()*FX_LIST.length)|0];
@@ -1526,7 +1507,7 @@ const EFFECT_LABELS={normal:'Normal',noise:'Noise','8bit':'8bit','16bit':'16bit'
   roughpencil:'Rough Pencil',spraypaint:'Lacquer Spray',neon:'Neon',
   halftone:'Halftone',longexposure:'Long Exposure',
   datamosh:'Datamosh',inkwash:'Ink Wash',prism:'Prism Split',warpgrid:'Warp Grid',
-  sandflow:'Sand Flow',meltdrip:'Melt Drip',columnsort:'Column Sort',duohalftone:'Duotone Halftone',
+  sandflow:'Sand Flow',meltdrip:'Melt Drip',duohalftone:'Duotone Halftone',
   doubleexp:'Double Exposure',enamel:'Enamel Gloss'};
 const BLEND_LABELS=Object.fromEntries(BLENDS); // 値→表示名
 function blendReadout(){
