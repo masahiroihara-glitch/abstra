@@ -342,7 +342,7 @@ The application is provided "as is", without warranty of any kind, express or im
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 /*! Abstra © 2026 A-Mashiro. All rights reserved. Unauthorized use prohibited. */
-const APP_VERSION='v16.1';
+const APP_VERSION='v16.4';
 const MAX=5, MIN=2;
 const photos=[]; // {src:canvas, color:{r,g,b}, blend, opacity, tinted:canvas}
 let facing='environment', stream=null;
@@ -1195,21 +1195,6 @@ function applyEffect(){
     }
     octx.putImageData(img,0,0);
   }
-  else if(effect==='liquify'){
-    // Liquify Flow：ノイズ場に沿って画像を流し、溶けるように歪ませる
-    const f=Math.min(w,h);
-    const img=octx.getImageData(0,0,w,h), d=img.data, src=new Uint8ClampedArray(d);
-    const sc=f*(0.16+Math.random()*0.14), amp=f*(0.035+Math.random()*0.045);
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-      const j=(y*w+x)*4;
-      const a=vnoise(x/sc,y/sc)*12.566;
-      const m=vnoise(x/(sc*0.5)+9, y/(sc*0.5)+9)*amp;
-      const sx=Math.round(x+Math.cos(a)*m), sy=Math.round(y+Math.sin(a)*m);
-      const k=(Math.min(h-1,Math.max(0,sy))*w+Math.min(w-1,Math.max(0,sx)))*4;
-      d[j]=src[k]; d[j+1]=src[k+1]; d[j+2]=src[k+2];
-    }
-    octx.putImageData(img,0,0);
-  }
   else if(effect==='longexposure'){
     // Long Exposure：明るい部分が方向に尾を引く光の残像
     const f=Math.min(w,h);
@@ -1229,6 +1214,197 @@ function applyEffect(){
       d[j]  =Math.min(255, Math.max(src[j],   r/n*1.05));
       d[j+1]=Math.min(255, Math.max(src[j+1], g2/n*1.05));
       d[j+2]=Math.min(255, Math.max(src[j+2], b/n*1.05));
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='datamosh'){
+    // Datamosh：ブロック単位で近傍からコピーする圧縮破綻
+    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
+    const bs=Math.max(8, Math.round(Math.min(w,h)/(28+Math.random()*24)));
+    for(let by=0;by<h;by+=bs) for(let bx=0;bx<w;bx+=bs){
+      if(fxHash(bx,by)>0.42) continue;
+      const dx=Math.round((fxHash(bx+3,by)-0.5)*bs*6), dy=Math.round((fxHash(bx,by+7)-0.5)*bs*2);
+      for(let y=by;y<Math.min(h,by+bs);y++) for(let x=bx;x<Math.min(w,bx+bs);x++){
+        const sx=Math.min(w-1,Math.max(0,x+dx)), sy=Math.min(h-1,Math.max(0,y+dy));
+        const j=(y*w+x)*4, k=(sy*w+sx)*4;
+        d[j]=s[k]; d[j+1]=s[k+1]; d[j+2]=s[k+2];
+      }
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='inkwash'){
+    // Ink Wash：墨のにじみ。暗部が水で広がる
+    const nn=w*h, f=Math.min(w,h);
+    const img=octx.getImageData(0,0,w,h), d=img.data;
+    const L=new Float32Array(nn);
+    for(let i=0;i<nn;i++){ const j=i*4; L[i]=(0.299*d[j]+0.587*d[j+1]+0.114*d[j+2])/255; }
+    const b1=boxBlur1(L,w,h,Math.max(2,Math.round(f/140)));
+    const b2=boxBlur1(L,w,h,Math.max(4,Math.round(f/45)));
+    const paper=[246,243,236], ink=[28,26,30];
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const i=y*w+x, j=i*4;
+      const bleed=(vnoise(x/(f*0.06),y/(f*0.06))-0.5)*0.25;
+      let k=1-(b1[i]*0.55+b2[i]*0.45)+bleed;
+      k=Math.max(0,Math.min(1,(k-0.28)*1.7));
+      k=Math.max(0,Math.min(1,k+(fxHash(x,y)-0.5)*0.05));
+      d[j]=paper[0]*(1-k)+ink[0]*k; d[j+1]=paper[1]*(1-k)+ink[1]*k; d[j+2]=paper[2]*(1-k)+ink[2]*k;
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='prism'){
+    // Prism Split：RGBを三方向に分離して重ねる
+    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
+    const f=Math.min(w,h), off=f*(0.012+Math.random()*0.018);
+    const a0=Math.random()*6.283;
+    const angs=[a0, a0+2.094, a0+4.188];
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const j=(y*w+x)*4;
+      for(let c=0;c<3;c++){
+        const sx=Math.min(w-1,Math.max(0,Math.round(x+Math.cos(angs[c])*off)));
+        const sy=Math.min(h-1,Math.max(0,Math.round(y+Math.sin(angs[c])*off)));
+        d[j+c]=s[(sy*w+sx)*4+c];
+      }
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='warpgrid'){
+    // Warp Grid：格子ブロックをずらすタイル崩し
+    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
+    const N=Math.max(6, Math.round(Math.min(w,h)/(70+Math.random()*50)));
+    const cw=Math.ceil(w/N), ch2=Math.ceil(h/N);
+    for(let gy=0;gy<N;gy++) for(let gx=0;gx<N;gx++){
+      const dx=Math.round((fxHash(gx,gy)-0.5)*cw*0.5), dy=Math.round((fxHash(gx+9,gy+4)-0.5)*ch2*0.5);
+      for(let y=gy*ch2;y<Math.min(h,(gy+1)*ch2);y++) for(let x=gx*cw;x<Math.min(w,(gx+1)*cw);x++){
+        const sx=Math.min(w-1,Math.max(0,x+dx)), sy=Math.min(h-1,Math.max(0,y+dy));
+        const j=(y*w+x)*4, k=(sy*w+sx)*4;
+        d[j]=s[k]; d[j+1]=s[k+1]; d[j+2]=s[k+2];
+      }
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='sandflow'){
+    // Sand Flow：明るい画素が下へ流れ落ちる砂の堆積
+    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
+    const f=Math.min(w,h), amt=0.10+Math.random()*0.12;
+    for(let x=0;x<w;x++) for(let y=0;y<h;y++){
+      const j=(y*w+x)*4;
+      const l=(s[j]+s[j+1]+s[j+2])/765;
+      const fall=Math.round(l*l*f*amt*(0.5+vnoise(x/60,y/300)));
+      const k=(Math.max(0,y-fall)*w+x)*4;
+      const g=(fxHash(x,y)-0.5)*22;
+      d[j]=Math.max(0,Math.min(255,s[k]+g));
+      d[j+1]=Math.max(0,Math.min(255,s[k+1]+g));
+      d[j+2]=Math.max(0,Math.min(255,s[k+2]+g));
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='meltdrip'){
+    // Melt Drip：上から下へ絵具が垂れる縦の帯
+    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
+    for(let x=0;x<w;x++){
+      const start=Math.floor(h*(0.2+vnoise(x/70,9)*0.6));
+      const len=Math.max(1, Math.floor(h*(0.1+vnoise(x/40+3,2)*0.7)));
+      for(let y=start;y<Math.min(h,start+len);y++){
+        const j=(y*w+x)*4, k=(start*w+x)*4;
+        const a=Math.max(0, 1-(y-start)/len)*0.9;
+        d[j]=s[j]*(1-a)+s[k]*a; d[j+1]=s[j+1]*(1-a)+s[k+1]*a; d[j+2]=s[j+2]*(1-a)+s[k+2]*a;
+      }
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='columnsort'){
+    // Column Sort：列ごとに明度で並べ替える縦のピクセルソート
+    const img=octx.getImageData(0,0,w,h), d=img.data;
+    for(let x=0;x<w;x++){
+      let y=0;
+      while(y<h){
+        const segLen=Math.max(4, Math.round(h*(0.05+fxHash(x,y)*0.25)));
+        const end=Math.min(h,y+segLen);
+        const arr=[];
+        for(let yy=y;yy<end;yy++){ const k=(yy*w+x)*4;
+          arr.push([0.299*d[k]+0.587*d[k+1]+0.114*d[k+2], d[k], d[k+1], d[k+2]]); }
+        arr.sort((p,q)=>p[0]-q[0]);
+        for(let i=0;i<arr.length;i++){ const k=((y+i)*w+x)*4;
+          d[k]=arr[i][1]; d[k+1]=arr[i][2]; d[k+2]=arr[i][3]; }
+        y=end;
+      }
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='duohalftone'){
+    // Duotone Halftone：画像から2色をランダムに採り、網点で刷る
+    const nn=w*h, f=Math.min(w,h);
+    const img=octx.getImageData(0,0,w,h), d=img.data;
+    const L=new Float32Array(nn);
+    for(let i=0;i<nn;i++){ const j=i*4; L[i]=(0.299*d[j]+0.587*d[j+1]+0.114*d[j+2])/255; }
+    // 画像に含まれる色から2色をランダムに選ぶ
+    const QB=4, M=QB*QB*QB;
+    const cnt=new Float64Array(M), sr=new Float64Array(M), sg=new Float64Array(M), sb=new Float64Array(M);
+    const qz=v=>{ let k=(v/256*QB)|0; return k<0?0:k>QB-1?QB-1:k; };
+    for(let i=0;i<nn;i++){ const j=i*4;
+      const k=(qz(d[j])*QB+qz(d[j+1]))*QB+qz(d[j+2]);
+      cnt[k]++; sr[k]+=d[j]; sg[k]+=d[j+1]; sb[k]+=d[j+2]; }
+    const idx=[]; for(let k=0;k<M;k++) if(cnt[k]>0) idx.push(k);
+    const ia=idx[(Math.random()*idx.length)|0];
+    let ib=idx[(Math.random()*idx.length)|0], guard=0;
+    while(ib===ia && idx.length>1 && guard++<20) ib=idx[(Math.random()*idx.length)|0];
+    const colOf=k=>[sr[k]/cnt[k], sg[k]/cnt[k], sb[k]/cnt[k]];
+    let c1=colOf(ia), c2=colOf(ib);
+    const lum=c=>0.299*c[0]+0.587*c[1]+0.114*c[2];
+    if(lum(c1)<lum(c2)){ const t=c1; c1=c2; c2=t; }        // c1=地(明) c2=インク(暗)
+    if(lum(c1)-lum(c2)<70){
+      const cl=v=>v<0?0:v>255?255:v;
+      c1=[cl(c1[0]+46),cl(c1[1]+46),cl(c1[2]+46)];
+      c2=[cl(c2[0]-46),cl(c2[1]-46),cl(c2[2]-46)];
+    }
+    const cell=Math.max(4, f*(0.009+Math.random()*0.008));
+    const ang=Math.random()*Math.PI, ca=Math.cos(ang), sa=Math.sin(ang);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const j=(y*w+x)*4;
+      const u=x*ca+y*sa, v=-x*sa+y*ca;
+      const cu=Math.round(u/cell)*cell, cv=Math.round(v/cell)*cell;
+      const sx=Math.round(cu*ca-cv*sa), sy=Math.round(cu*sa+cv*ca);
+      const ii=(Math.min(h-1,Math.max(0,sy))*w+Math.min(w-1,Math.max(0,sx)));
+      const r=cell*0.66*Math.sqrt(Math.max(0,1-L[ii]));
+      const du=u-cu, dv=v-cv;
+      const on=(du*du+dv*dv<=r*r);
+      d[j]=on?c2[0]:c1[0]; d[j+1]=on?c2[1]:c1[1]; d[j+2]=on?c2[2]:c1[2];
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='doubleexp'){
+    // Double Exposure：反転・反射した像をスクリーン合成で重ねる
+    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
+    const mode=(Math.random()*3)|0;
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const j=(y*w+x)*4;
+      let sx=x, sy=y;
+      if(mode===0) sx=w-1-x; else if(mode===1) sy=h-1-y; else { sx=w-1-x; sy=h-1-y; }
+      const k=(sy*w+sx)*4;
+      for(let c=0;c<3;c++){
+        const a=s[j+c], b=s[k+c];
+        d[j+c]=255-(255-a)*(255-b)/255;
+      }
+    }
+    octx.putImageData(img,0,0);
+  }
+  else if(effect==='enamel'){
+    // Enamel Gloss：光沢のあるエナメル。彩度と硬いコントラスト＋艶
+    const nn=w*h, f=Math.min(w,h);
+    const img=octx.getImageData(0,0,w,h), d=img.data;
+    const L=new Float32Array(nn);
+    for(let i=0;i<nn;i++){ const j=i*4; L[i]=(0.299*d[j]+0.587*d[j+1]+0.114*d[j+2])/255; }
+    const Ls=boxBlur1(L,w,h,Math.max(2,Math.round(f/90)));
+    const sat=1.18+Math.random()*0.22, gloss=0.45+Math.random()*0.3;
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+      const i=y*w+x, j=i*4;
+      const sheen=Math.pow(Math.max(0,Ls[i]),3)*120;
+      const l=0.299*d[j]+0.587*d[j+1]+0.114*d[j+2];
+      for(let c=0;c<3;c++){
+        let v=l+(d[j+c]-l)*sat;
+        v=(v-128)*1.12+128+sheen*gloss;
+        d[j+c]=Math.max(0,Math.min(255,v));
+      }
     }
     octx.putImageData(img,0,0);
   }
@@ -1305,7 +1481,7 @@ document.addEventListener('click',(e)=>{
   if(retakeArmed && !e.target.closest('#backBtn')) disarmRetake();
 });
 
-const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','liquify','longexposure'];
+const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','longexposure','datamosh','inkwash','prism','warpgrid','sandflow','meltdrip','columnsort','duohalftone','doubleexp','enamel'];
 let fxSeed=(Math.random()*4294967296)>>>0;   // エフェクトの乱数シード（合成ごとに固定）
 function randomizeStyle(){
   effect=FX_LIST[(Math.random()*FX_LIST.length)|0];
@@ -1348,7 +1524,10 @@ const EFFECT_LABELS={normal:'Normal',noise:'Noise','8bit':'8bit','16bit':'16bit'
   copier:'Copier',silkscreen:'Silkscreen',
   risograph:'Risograph',dither:'Dither',pixelsort:'Pixel Sort',
   roughpencil:'Rough Pencil',spraypaint:'Lacquer Spray',neon:'Neon',
-  halftone:'Halftone',liquify:'Liquify',longexposure:'Long Exposure'};
+  halftone:'Halftone',longexposure:'Long Exposure',
+  datamosh:'Datamosh',inkwash:'Ink Wash',prism:'Prism Split',warpgrid:'Warp Grid',
+  sandflow:'Sand Flow',meltdrip:'Melt Drip',columnsort:'Column Sort',duohalftone:'Duotone Halftone',
+  doubleexp:'Double Exposure',enamel:'Enamel Gloss'};
 const BLEND_LABELS=Object.fromEntries(BLENDS); // 値→表示名
 function blendReadout(){
   if(!photos.length) return '—';
