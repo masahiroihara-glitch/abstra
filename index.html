@@ -342,7 +342,7 @@ The application is provided "as is", without warranty of any kind, express or im
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 /*! Abstra © 2026 A-Mashiro. All rights reserved. Unauthorized use prohibited. */
-const APP_VERSION='v16.5';
+const APP_VERSION='v16.6';
 const MAX=5, MIN=2;
 const photos=[]; // {src:canvas, color:{r,g,b}, blend, opacity, tinted:canvas}
 let facing='environment', stream=null;
@@ -1353,22 +1353,6 @@ function applyEffect(){
     }
     octx.putImageData(img,0,0);
   }
-  else if(effect==='doubleexp'){
-    // Double Exposure：反転・反射した像をスクリーン合成で重ねる
-    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
-    const mode=(Math.random()*3)|0;
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-      const j=(y*w+x)*4;
-      let sx=x, sy=y;
-      if(mode===0) sx=w-1-x; else if(mode===1) sy=h-1-y; else { sx=w-1-x; sy=h-1-y; }
-      const k=(sy*w+sx)*4;
-      for(let c=0;c<3;c++){
-        const a=s[j+c], b=s[k+c];
-        d[j+c]=255-(255-a)*(255-b)/255;
-      }
-    }
-    octx.putImageData(img,0,0);
-  }
   else if(effect==='enamel'){
     // Enamel Gloss：光沢のあるエナメル。彩度と硬いコントラスト＋艶
     const nn=w*h, f=Math.min(w,h);
@@ -1462,7 +1446,7 @@ document.addEventListener('click',(e)=>{
   if(retakeArmed && !e.target.closest('#backBtn')) disarmRetake();
 });
 
-const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','longexposure','datamosh','inkwash','prism','warpgrid','sandflow','meltdrip','duohalftone','doubleexp','enamel'];
+const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','longexposure','datamosh','inkwash','prism','warpgrid','sandflow','meltdrip','duohalftone','enamel'];
 let fxSeed=(Math.random()*4294967296)>>>0;   // エフェクトの乱数シード（合成ごとに固定）
 function randomizeStyle(){
   effect=FX_LIST[(Math.random()*FX_LIST.length)|0];
@@ -1508,7 +1492,7 @@ const EFFECT_LABELS={normal:'Normal',noise:'Noise','8bit':'8bit','16bit':'16bit'
   halftone:'Halftone',longexposure:'Long Exposure',
   datamosh:'Datamosh',inkwash:'Ink Wash',prism:'Prism Split',warpgrid:'Warp Grid',
   sandflow:'Sand Flow',meltdrip:'Melt Drip',duohalftone:'Duotone Halftone',
-  doubleexp:'Double Exposure',enamel:'Enamel Gloss'};
+  enamel:'Enamel Gloss'};
 const BLEND_LABELS=Object.fromEntries(BLENDS); // 値→表示名
 function blendReadout(){
   if(!photos.length) return '—';
