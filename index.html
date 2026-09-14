@@ -1349,46 +1349,6 @@ function applyEffect(){
     }
     octx.putImageData(img,0,0);
   }
-  else if(effect==='spinvhs'){
-    // Spin VHS：回転ぶれにテープの色ずれ・走査線・ノイズを重ねる
-    const f=Math.min(w,h);
-    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
-    const cx=w/2, cy=h/2, rmax=Math.hypot(cx,cy);
-    const steps=16, amt=0.6*fxScale;
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-      const dx=x-cx, dy=y-cy, r=Math.hypot(dx,dy), a0=Math.atan2(dy,dx), rr=r/rmax;
-      let ar=0,ag=0,ab=0,wt=0;
-      for(let t=0;t<steps;t++){
-        const a=a0+(t/steps-0.5)*amt*rr;
-        const sx=Math.round(cx+Math.cos(a)*r), sy=Math.round(cy+Math.sin(a)*r);
-        if(sx<0||sy<0||sx>=w||sy>=h) continue;
-        const k=(sy*w+sx)*4; ar+=s[k]; ag+=s[k+1]; ab+=s[k+2]; wt++;
-      }
-      const j=(y*w+x)*4;
-      if(wt){ d[j]=ar/wt; d[j+1]=ag/wt; d[j+2]=ab/wt; }
-    }
-    const s2=new Uint8ClampedArray(d);
-    const ph=Math.random()*300, cs=Math.max(2,Math.round(f*0.007*fxScale));
-    for(let y=0;y<h;y++){
-      const jit=Math.round((vnoise(y/3.1,ph)-0.5)*6*fxScale);
-      const tear=vnoise(y/2.3,ph+51)>0.86?Math.round((vnoise(y,ph+9)-0.5)*40*fxScale):0;
-      const band=Math.max(0,vnoise(y/9,ph+77)-0.82)*2.4;
-      const scan=(y%3===0)?0.9:1;
-      for(let x=0;x<w;x++){
-        const j=(y*w+x)*4;
-        const gp=o=>Math.min(w-1,Math.max(0,x+jit+tear+o));
-        const kr=(y*w+gp(cs))*4, kg=(y*w+gp(0))*4, kb=(y*w+gp(-cs))*4;
-        let r=s2[kr], g=s2[kg+1], b=s2[kb+2];
-        const l=0.299*r+0.587*g+0.114*b;
-        r=l+(r-l)*0.78; g=l+(g-l)*0.72; b=l+(b-l)*0.85;
-        const nz=(fxHash(x,y)-0.5)*20+band*70;
-        d[j]=(r*1.03+nz)*scan+12;
-        d[j+1]=(g*0.99+nz)*scan+10;
-        d[j+2]=(b*1.05+nz)*scan+18;
-      }
-    }
-    octx.putImageData(img,0,0);
-  }
   else if(effect==='overprint'){
     // Overprint：朱・藍・墨の3版を版ズレさせて刷った古いヴィンテージ広告
     const nn=w*h, f=Math.min(w,h);
@@ -1448,27 +1408,41 @@ function applyEffect(){
     octx.putImageData(img,0,0);
   }
   else if(effect==='stretchblur'){
-    // Stretch Blur：上下に長く引き伸ばしたぼかしにざらついたノイズを足す
+    // Stretch Blur：縦または横に引き伸ばしたぼかしに、ざらついたノイズを足す
     const nn=w*h, f=Math.min(w,h);
     const img=octx.getImageData(0,0,w,h), d=img.data, src=new Uint8ClampedArray(d);
-    const len=Math.max(6,Math.round(f*0.17*fxScale));
+    const vert=Math.random()<0.5;                 // 走る向きを毎回引き直す
+    const len=Math.max(4,Math.round(f*0.07*fxScale));
+    const win=len*2+1;
     const ch=[0,1,2].map(c=>{
       const a=new Float32Array(nn), out=new Float32Array(nn);
       for(let i=0;i<nn;i++) a[i]=src[i*4+c];
-      for(let x=0;x<w;x++){
-        let acc=0;
-        for(let y=-len;y<=len;y++) acc+=a[Math.min(h-1,Math.max(0,y))*w+x];
+      if(vert){
+        for(let x=0;x<w;x++){
+          let acc=0;
+          for(let y=-len;y<=len;y++) acc+=a[Math.min(h-1,Math.max(0,y))*w+x];
+          for(let y=0;y<h;y++){
+            out[y*w+x]=acc/win;
+            acc+=a[Math.min(h-1,y+len+1)*w+x]-a[Math.max(0,y-len)*w+x];
+          }
+        }
+      } else {
         for(let y=0;y<h;y++){
-          out[y*w+x]=acc/(len*2+1);
-          acc+=a[Math.min(h-1,y+len+1)*w+x]-a[Math.max(0,y-len)*w+x];
+          let acc=0;
+          for(let x=-len;x<=len;x++) acc+=a[y*w+Math.min(w-1,Math.max(0,x))];
+          for(let x=0;x<w;x++){
+            out[y*w+x]=acc/win;
+            acc+=a[y*w+Math.min(w-1,x+len+1)]-a[y*w+Math.max(0,x-len)];
+          }
         }
       }
       return out;
     });
     for(let y=0;y<h;y++) for(let x=0;x<w;x++){
       const i=y*w+x, j=i*4;
-      const gr=(fxHash(x,y)-0.5)*34+(vnoise(x/1.7,y/260)-0.5)*26;
-      for(let c=0;c<3;c++) d[j+c]=(ch[c][i]-122)*1.12+122+gr;
+      const streak=vert?vnoise(x/1.7,y/260):vnoise(x/260,y/1.7);   // 走る向きに沿った筋
+      const gr=(fxHash(x,y)-0.5)*20+(streak-0.5)*16;
+      for(let c=0;c<3;c++) d[j+c]=(ch[c][i]-122)*1.05+122+gr;
     }
     octx.putImageData(img,0,0);
   }
@@ -1541,7 +1515,7 @@ document.addEventListener('click',(e)=>{
 });
 
 const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','longexposure','datamosh','prism','warpgrid','sandflow','meltdrip','duohalftone','doubleexp','enamel',
-  'zoomglitch','doodlehalftone','spinvhs','overprint','echoblur','stretchblur'];
+  'zoomglitch','doodlehalftone','overprint','echoblur','stretchblur'];
 let fxSeed=(Math.random()*4294967296)>>>0;   // エフェクトの乱数シード（合成ごとに固定）
 function randomizeStyle(){
   effect=FX_LIST[(Math.random()*FX_LIST.length)|0];
@@ -1588,7 +1562,7 @@ const EFFECT_LABELS={normal:'Normal',noise:'Noise','8bit':'8bit','16bit':'16bit'
   datamosh:'Datamosh',prism:'Prism Split',warpgrid:'Warp Grid',
   sandflow:'Sand Flow',meltdrip:'Melt Drip',duohalftone:'Duotone Halftone',
   doubleexp:'Double Exposure',enamel:'Enamel Gloss',
-  zoomglitch:'Zoom Glitch',doodlehalftone:'Doodle Halftone',spinvhs:'Spin VHS',
+  zoomglitch:'Zoom Glitch',doodlehalftone:'Doodle Halftone',
   overprint:'Overprint',echoblur:'Echo Blur',stretchblur:'Stretch Blur'};
 const BLEND_LABELS=Object.fromEntries(BLENDS); // 値→表示名
 function blendReadout(){
