@@ -1285,45 +1285,6 @@ function applyEffect(){
     }
     octx.putImageData(img,0,0);
   }
-  else if(effect==='zoomglitch'){
-    // Zoom Glitch：中心へ引き込むレンズブラーに色収差とスライスのグリッチを重ねる
-    const img=octx.getImageData(0,0,w,h), d=img.data, s=new Uint8ClampedArray(d);
-    const cx=w/2, cy=h/2, rmax=Math.hypot(cx,cy);
-    const steps=18, str=0.38*fxScale;
-    const cr=[1, 1-0.012*fxScale, 1-0.026*fxScale];
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-      const dx=x-cx, dy=y-cy, rr=Math.hypot(dx,dy)/rmax;
-      const acc=[0,0,0], wt=[0,0,0];
-      for(let t=0;t<steps;t++){
-        const sc=1-(t/steps)*str*rr;
-        for(let c=0;c<3;c++){
-          const sx=Math.round(cx+dx*sc*cr[c]), sy=Math.round(cy+dy*sc*cr[c]);
-          if(sx<0||sy<0||sx>=w||sy>=h) continue;
-          acc[c]+=s[(sy*w+sx)*4+c]; wt[c]++;
-        }
-      }
-      const j=(y*w+x)*4;
-      for(let c=0;c<3;c++) if(wt[c]) d[j+c]=acc[c]/wt[c];
-    }
-    const s2=new Uint8ClampedArray(d);
-    const n=8+((Math.random()*12)|0);
-    for(let k=0;k<n;k++){
-      const y0=(Math.random()*h)|0, hh=Math.max(2,(Math.random()*h*0.055)|0);
-      const sh=Math.round((Math.random()-0.5)*w*0.28*fxScale);
-      const swap=Math.random()<0.45, br=Math.random()<0.3?1.4:1;
-      for(let y=y0;y<Math.min(h,y0+hh);y++) for(let x=0;x<w;x++){
-        const sx=((x-sh)%w+w)%w, j=(y*w+x)*4, k2=(y*w+sx)*4;
-        let r=s2[k2], g=s2[k2+1], b=s2[k2+2];
-        if(swap){ const t=r; r=g; g=b; b=t; }
-        d[j]=r*br; d[j+1]=g*br; d[j+2]=b*br;
-      }
-    }
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-      const j=(y*w+x)*4, vg=1-Math.pow(Math.hypot(x-cx,y-cy)/rmax,2.1)*0.5;
-      d[j]*=vg; d[j+1]*=vg; d[j+2]*=vg;
-    }
-    octx.putImageData(img,0,0);
-  }
   else if(effect==='doodlehalftone'){
     // Doodle Halftone：手描きの揺れを持つ輪郭線と網点。落書きイラスト風
     const nn=w*h, f=Math.min(w,h);
@@ -1515,10 +1476,12 @@ document.addEventListener('click',(e)=>{
 });
 
 const FX_LIST=['normal','noise','8bit','16bit','invert','rgbshift','copier','silkscreen','risograph','dither','pixelsort','roughpencil','spraypaint','neon','halftone','longexposure','datamosh','prism','warpgrid','sandflow','meltdrip','duohalftone','doubleexp','enamel',
-  'zoomglitch','doodlehalftone','overprint','echoblur','stretchblur'];
+  'doodlehalftone','overprint','echoblur','stretchblur'];
 let fxSeed=(Math.random()*4294967296)>>>0;   // エフェクトの乱数シード（合成ごとに固定）
+const FX_SECOND_ONLY=['doubleexp'];                          // 単独では使わず、二重がけの2つ目にだけ出す
+const FX_PRIMARY=FX_LIST.filter(e=>!FX_SECOND_ONLY.includes(e));
 function randomizeStyle(){
-  effect=FX_LIST[(Math.random()*FX_LIST.length)|0];
+  effect=FX_PRIMARY[(Math.random()*FX_PRIMARY.length)|0];
   // 20%の確率で二重がけ（2つ目はnormal以外からランダム。同じになることもある）
   if(Math.random()<0.2){
     const pool=FX_LIST.filter(e=>e!=='normal'&&e!==effect);   // normalと同じものを除外
@@ -1562,7 +1525,7 @@ const EFFECT_LABELS={normal:'Normal',noise:'Noise','8bit':'8bit','16bit':'16bit'
   datamosh:'Datamosh',prism:'Prism Split',warpgrid:'Warp Grid',
   sandflow:'Sand Flow',meltdrip:'Melt Drip',duohalftone:'Duotone Halftone',
   doubleexp:'Double Exposure',enamel:'Enamel Gloss',
-  zoomglitch:'Zoom Glitch',doodlehalftone:'Doodle Halftone',
+  doodlehalftone:'Doodle Halftone',
   overprint:'Overprint',echoblur:'Echo Blur',stretchblur:'Stretch Blur'};
 const BLEND_LABELS=Object.fromEntries(BLENDS); // 値→表示名
 function blendReadout(){
